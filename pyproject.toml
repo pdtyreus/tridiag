@@ -24,7 +24,7 @@ Issues = "https://github.com/pdtyreus/tridiag/issues"
 Benchmarks = "https://pdtyreus.github.io/numerical_methods/tridiagonal_solvers.html"
 
 [project.optional-dependencies]
-gpu = [
+mlx = [
     "mlx>=0.18.0"
 ]
 

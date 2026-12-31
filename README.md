@@ -83,8 +83,8 @@ print("Gradient computed successfully:", grad_b.shape)
 
 ## Important Note on Precision (float32 vs float64)
 
-Apple Silicon GPUs **do not natively support float64** (Double Precision). 
-* Use `float32` for maximum performance on MLX and Metal.
+Apple Silicon GPUs do not natively support float64 (double precision). 
+* Use `float32` for MLX and Metal.
 * For high-precision `float64` needs, use `cr_numba` (single system) or `thomas_numba` (batch), which are heavily optimized for multi-core CPUs.
 
 ## Installation
@@ -93,8 +93,8 @@ Apple Silicon GPUs **do not natively support float64** (Double Precision).
 # Basic installation
 pip install tridiag
 
-# Installation with GPU support (Apple Silicon)
-pip install "tridiag[gpu]"
+# Installation with MLX support (Apple Silicon GPU)
+pip install "tridiag[mlx]"
 ```
 
 ## Quick Start

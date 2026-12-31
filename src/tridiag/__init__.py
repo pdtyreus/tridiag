@@ -48,12 +48,12 @@ def _solve_batch(
         "thomas_numba_batch": thomas.solve_numba_batch,
         "thomas_mlx": thomas.solve_mlx_batch,
         "thomas_mlx_batch": thomas.solve_mlx_batch,
-        "thomas_mlx_metal": thomas.solve_mlx_metal,
-        "thomas_metal": thomas.solve_mlx_metal,
+        "thomas_mlx_batch_metal": thomas.solve_mlx_batch_metal,
+        "thomas_metal": thomas.solve_mlx_batch_metal,
     }
     if method == "auto":
         if (HAS_MLX and is_float32(d)):
-            solver_func = thomas.solve_mlx_batch  
+            solver_func = thomas.solve_mlx_batch
         else :
             solver_func = thomas.solve_numba_batch
     elif method in batch_solvers:
@@ -111,7 +111,6 @@ def _solve(
         solvers = {
             "thomas_vanilla": thomas.solve_vanilla,
             "thomas_numba": thomas.solve_numba,
-            "thomas_metal": thomas.solve_mlx_metal,
             "cr_vanilla": cyclic_reduction.solve_vanilla,
             "cr_numpy": cyclic_reduction.solve_numpy,
             "cr_numba": cyclic_reduction.solve_numba,
@@ -141,8 +140,8 @@ def solve(
     a, b, c : Diagonals of the matrix.
     d       : Right-hand side.
     axis    : Dimension of input arrays to use
-    method  : 'auto', 'thomas_numba', 'cr_numba', 'cr_numba_parallel',
-              'cr_mlx', 'pcr_numba', 'pcr_mlx'
+    method  : 'auto', 'thomas_numba', 'thomas_metal', 'thomas_mlx', 'cr_numba', 
+              'cr_numba_parallel', 'cr_mlx', 'pcr_numba', 'pcr_mlx' 
     """
     # Route to batch solver if input is multidimensional
     if getattr(d, "ndim", 1) > 1:
