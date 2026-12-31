@@ -44,7 +44,7 @@ def _solve_batch(
     batch_solvers = {
         "thomas_numba": thomas.solve_numba_batch,
         "thomas_numba_batch": thomas.solve_numba_batch,
-        "thomas_mlx": thomas.solve_mlx_batch,
+        "thomas_mlx": thomas.solve_mlx_batch_metal,
         "thomas_mlx_batch": thomas.solve_mlx_batch,
         "thomas_mlx_batch_metal": thomas.solve_mlx_batch_metal,
         "thomas_metal": thomas.solve_mlx_batch_metal,
