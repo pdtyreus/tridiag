@@ -6,7 +6,7 @@ import numpy as np
 import numpy.typing as npt
 from numba import njit, prange
 
-from ..utils import ArrayLike
+from ..utils import ArrayLike, prepare_mlx_inputs
 
 
 def solve_vanilla(a: npt.NDArray, b: npt.NDArray, c: npt.NDArray, d: npt.NDArray) -> npt.NDArray:
@@ -209,19 +209,9 @@ try:
         ndarray
             The solution matrix x of shape (M, N).
         """
-        if d.dtype in (np.float64, mx.float64):
-            raise TypeError(
-                "MLX solvers require 'float32' for Apple Silicon GPU acceleration. "
-                "Metal GPUs do not support 64-bit floating point (float64).\n"
-                "  - To use the GPU: cast your inputs to float32 (e.g. `d.astype(np.float32)`).\n"
-                "  - To use float64: use the optimized CPU solver (`method='thomas_numba_batch'`)."
-            )
-
-        mx_a = mx.array(a, dtype=mx.float32) if not isinstance(a, mx.array) else a
-        mx_b = mx.array(b, dtype=mx.float32) if not isinstance(b, mx.array) else b
-        mx_c = mx.array(c, dtype=mx.float32) if not isinstance(c, mx.array) else c
-        mx_d = mx.array(d, dtype=mx.float32) if not isinstance(d, mx.array) else d
-
+        mx_a, mx_b, mx_c, mx_d = prepare_mlx_inputs(
+            a, b, c, d, cpu_fallback="thomas_numba"
+        )
         return _thomas_batch_core(mx_a, mx_b, mx_c, mx_d)
 
     _batch_thomas_metal_source = """
@@ -365,19 +355,9 @@ try:
         mlx.core.array
             The solution matrix x of shape (M, N).
         """
-        if d.dtype in (np.float64, mx.float64):
-            raise TypeError(
-                "MLX solvers require 'float32' for Apple Silicon GPU acceleration. "
-                "Metal GPUs do not support 64-bit floating point (float64).\n"
-                "  - To use the GPU: cast your inputs to float32 (e.g. `d.astype(np.float32)`).\n"
-                "  - To use float64: use the optimized CPU solver (`method='thomas_numba_batch'`)."
-            )
-
-        mx_a = mx.array(a, dtype=mx.float32) if not isinstance(a, mx.array) else a
-        mx_b = mx.array(b, dtype=mx.float32) if not isinstance(b, mx.array) else b
-        mx_c = mx.array(c, dtype=mx.float32) if not isinstance(c, mx.array) else c
-        mx_d = mx.array(d, dtype=mx.float32) if not isinstance(d, mx.array) else d
-
+        mx_a, mx_b, mx_c, mx_d = prepare_mlx_inputs(
+            a, b, c, d, cpu_fallback="thomas_numba"
+        )
         return _solve_mlx_metal_core(mx_a, mx_b, mx_c, mx_d)
 
 except ImportError:

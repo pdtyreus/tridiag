@@ -19,17 +19,43 @@ ArrayLike = npt.NDArray | MLXArray
 
 def moveaxis(arr: ArrayLike, source: int, destination: int) -> ArrayLike:
     """Move array axis transparently for both NumPy and MLX."""
-    if HAS_MLX:
-        import mlx.core as mx
-        if isinstance(arr, mx.array):
-            return mx.moveaxis(arr, source, destination)
+    if HAS_MLX and isinstance(arr, mx.array):
+        return mx.moveaxis(arr, source, destination)
     return np.moveaxis(arr, source, destination)
+
 
 def is_float32(arr: ArrayLike) -> bool:
     """Check if array is float32 for either NumPy or MLX."""
     if HAS_MLX:
         return arr.dtype in (np.float32, mx.float32)
     return arr.dtype == np.float32
+
+
+def prepare_mlx_inputs(
+    a: ArrayLike,
+    b: ArrayLike,
+    c: ArrayLike,
+    d: ArrayLike,
+    cpu_fallback: str,
+) -> tuple[MLXArray, MLXArray, MLXArray, MLXArray]:
+    """Validate dtypes and convert tridiagonal inputs to float32 MLX arrays."""
+    if not HAS_MLX:
+        raise ImportError("MLX not found. Please install mlx to use MLX solvers.")
+
+    if any(arr.dtype in (np.float64, mx.float64) for arr in (a, b, c, d)):
+        raise TypeError(
+            "MLX solvers require 'float32' for Apple Silicon GPU acceleration. "
+            "Metal GPUs do not support 64-bit floating point (float64).\n"
+            "  - To use the GPU: cast your inputs to float32 (e.g. `d.astype(np.float32)`).\n"
+            f"  - To use float64: use the optimized CPU solver (`method='{cpu_fallback}'`)."
+        )
+
+    def _to_mx_f32(arr: ArrayLike) -> MLXArray:
+        if isinstance(arr, mx.array):
+            return arr if arr.dtype == mx.float32 else arr.astype(mx.float32)
+        return mx.array(arr, dtype=mx.float32)
+
+    return _to_mx_f32(a), _to_mx_f32(b), _to_mx_f32(c), _to_mx_f32(d)
 
 def generate_tridiagonal_system(
     n: int, seed: int = 42
@@ -145,17 +171,7 @@ def pad_system(
     if new_n == n:
         return a, b, c, d
 
-    # Detect if we are dealing with MLX arrays
-    is_mlx = False
-    try:
-        import mlx.core as mx
-        if isinstance(a, mx.array):
-            is_mlx = True
-    except ImportError:
-        pass
-
-    if is_mlx:
-        import mlx.core as mx
+    if HAS_MLX and isinstance(a, mx.array):
         new_a = mx.concatenate([a, mx.zeros((new_n - 1 - len(a),), dtype=a.dtype)])
         new_b = mx.concatenate([b, mx.ones((new_n - len(b),), dtype=b.dtype)])
         new_c = mx.concatenate([c, mx.zeros((new_n - 1 - len(c),), dtype=c.dtype)])

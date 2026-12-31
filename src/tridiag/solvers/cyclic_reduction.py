@@ -6,7 +6,7 @@ import numpy as np
 import numpy.typing as npt
 from numba import njit, prange
 
-from ..utils import ArrayLike
+from ..utils import ArrayLike, prepare_mlx_inputs
 
 # --- Numba Step Functions ---
 
@@ -326,19 +326,9 @@ try:
         mlx.core.array
             The solution vector x of shape (N,).
         """
-        # Detect dtype and device
-        if d.dtype in (np.float64, mx.float64):
-            raise TypeError(
-                "MLX solvers require 'float32' for Apple Silicon GPU acceleration. "
-                "Metal GPUs do not support 64-bit floating point (float64).\n"
-                "  - To use the GPU: cast your inputs to float32 (e.g. `d.astype(np.float32)`).\n"
-                "  - To use float64: use the optimized CPU solver (`method='cr_numba'`)."
-            )
-
-        curr_a = mx.array(a, dtype=mx.float32)
-        curr_b = mx.array(b, dtype=mx.float32)
-        curr_c = mx.array(c, dtype=mx.float32)
-        curr_d = mx.array(d, dtype=mx.float32)
+        curr_a, curr_b, curr_c, curr_d = prepare_mlx_inputs(
+            a, b, c, d, cpu_fallback="cr_numba"
+        )
 
         history = []
         while curr_d.size > 1:

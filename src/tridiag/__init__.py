@@ -1,7 +1,5 @@
 """Solvers for tridiagonal systems."""
 
-import importlib.util
-
 import numpy as np
 
 from .solvers import cyclic_reduction, pcr, thomas
@@ -87,8 +85,6 @@ def _solve(
     if is_cr and (n & (n + 1)) != 0:
         a, b, c, d = pad_system(a, b, c, d)
 
-    has_mlx = importlib.util.find_spec("mlx") is not None
-
     if method == "auto":
         # Smart Dispatch Strategy:
         # 1. If float64, always use Numba (MLX would fallback to slower CPU anyway)
@@ -98,7 +94,7 @@ def _solve(
             else:
                 x = thomas.solve_numba(a, b, c, d)
         # 2. If float32 and massive, use MLX GPU (if available)
-        elif n > 1_000_000 and has_mlx:
+        elif n > 1_000_000 and HAS_MLX:
             x = cyclic_reduction.solve_mlx(a, b, c, d)
         # 3. Otherwise, use Numba (Sequential wins until ~10^7)
         elif n > 10_000_000:

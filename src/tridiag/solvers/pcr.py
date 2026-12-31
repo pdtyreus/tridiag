@@ -6,7 +6,7 @@ import numpy as np
 import numpy.typing as npt
 from numba import njit, prange
 
-from ..utils import ArrayLike
+from ..utils import ArrayLike, prepare_mlx_inputs
 
 # --- Numba Implementation ---
 
@@ -198,23 +198,14 @@ try:
         mlx.core.array
             The solution vector x of shape (N,).
         """
-        n = b.shape[0]
-        # Detect dtype and device
-        if d.dtype in (np.float64, mx.float64):
-            raise TypeError(
-                "MLX solvers require 'float32' for Apple Silicon GPU acceleration. "
-                "Metal GPUs do not support 64-bit floating point (float64).\n"
-                "  - To use the GPU: cast your inputs to float32 (e.g. `d.astype(np.float32)`).\n"
-                "  - To use float64: use the optimized CPU solver (`method='pcr_numba'`)."
-            )
-
-        dtype = mx.float32
-        curr_b = mx.array(b, dtype=dtype)
-        curr_d = mx.array(d, dtype=dtype)
-        curr_a = mx.zeros((n,), dtype=dtype)
-        curr_a[1:] = mx.array(a, dtype=dtype)
-        curr_c = mx.zeros((n,), dtype=dtype)
-        curr_c[:-1] = mx.array(c, dtype=dtype)
+        mx_a, curr_b, mx_c, curr_d = prepare_mlx_inputs(
+            a, b, c, d, cpu_fallback="pcr_numba"
+        )
+        n = curr_b.shape[0]
+        curr_a = mx.zeros((n,), dtype=mx.float32)
+        curr_a[1:] = mx_a
+        curr_c = mx.zeros((n,), dtype=mx.float32)
+        curr_c[:-1] = mx_c
         num_steps = int(np.ceil(np.log2(n)))
         for k in range(num_steps):
             distance = 2**k
