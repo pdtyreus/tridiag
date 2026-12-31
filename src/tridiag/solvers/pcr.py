@@ -212,9 +212,7 @@ try:
             curr_a, curr_b, curr_c, curr_d = _pcr_step_mlx(
                 curr_a, curr_b, curr_c, curr_d, distance
             )
-        x = curr_d / curr_b
-        mx.eval(x)
-        return x
+        return curr_d / curr_b
 
 except ImportError:
 

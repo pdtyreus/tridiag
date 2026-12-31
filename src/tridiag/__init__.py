@@ -87,37 +87,29 @@ def _solve(
     if n < 2:
         raise ValueError(f"Tridiagonal systems must have size N >= 2 (received N={n}).")
 
-    # The input dtype will be a NumPy dtype (e.g. np.float32 or np.float64)
-    input_dtype = a.dtype
-
-    # Cyclic reduction methods require padding to 2^k - 1
-    is_cr = "cr" in method or method == "auto" or "pcr" in method
-
-    if is_cr and (n & (n + 1)) != 0:
-        a, b, c, d = pad_system(a, b, c, d)
-
     if method == "auto":
         # Smart Dispatch Strategy:
-        # 1. If float64, always use Numba (MLX would fallback to slower CPU anyway)
-        if input_dtype == np.float64:
-            if n > 10_000_000:
-                x = cyclic_reduction.solve_numba_parallel(a, b, c, d)
-            else:
-                x = thomas.solve_numba(a, b, c, d)
+        # 1. If float64, always use Numba (MLX does not support float64 on GPU)
+        if a.dtype == np.float64:
+            method = "cr_numba_parallel" if n > 10_000_000 else "thomas_numba"
         # 2. If float32 and massive, use MLX GPU (if available)
         elif n > 1_000_000 and HAS_MLX:
-            x = cyclic_reduction.solve_mlx(a, b, c, d)
+            method = "cr_mlx"
         # 3. Otherwise, use Numba (Sequential wins until ~10^7)
         elif n > 10_000_000:
-            x = cyclic_reduction.solve_numba_parallel(a, b, c, d)
+            method = "cr_numba_parallel"
         else:
-            x = cyclic_reduction.solve_numba(a, b, c, d)
-    else:
-        if method not in _SOLVERS:
-            raise ValueError(f"Unknown method: {method}. Available: {list(_SOLVERS.keys())}")
-        x = _SOLVERS[method](a, b, c, d)
+            method = "cr_numba"
+    elif method not in _SOLVERS:
+        raise ValueError(f"Unknown method: {method}. Available: {list(_SOLVERS.keys())}")
 
-    return x[:n]
+    # Cyclic reduction (and PCR) methods require padding to 2^k - 1
+    needs_pad = "cr" in method and (n & (n + 1)) != 0
+    if needs_pad:
+        a, b, c, d = pad_system(a, b, c, d)
+
+    x = _SOLVERS[method](a, b, c, d)
+    return x[:n] if needs_pad else x
 
 
 def solve(
