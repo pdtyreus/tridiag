@@ -267,6 +267,80 @@ try:
         source=_batch_thomas_metal_source,
     )
 
+    @mx.custom_function
+    def _solve_mlx_metal_core(
+        a: mx.array, b: mx.array, c: mx.array, d: mx.array
+    ) -> mx.array:
+        m, n = d.shape
+        is_shared = (a.ndim == 1) and (b.ndim == 1) and (c.ndim == 1)
+        if not is_shared:
+            # Broadcast any mixed 1D/2D diagonals to (M, ...) so indexing is always valid
+            if a.ndim == 1:
+                a = mx.broadcast_to(a[None, :], (m, n - 1))
+            if b.ndim == 1:
+                b = mx.broadcast_to(b[None, :], (m, n))
+            if c.ndim == 1:
+                c = mx.broadcast_to(c[None, :], (m, n - 1))
+
+        a_in = a if is_shared else a.T
+        b_in = b if is_shared else b.T
+        c_in = c if is_shared else c.T
+        d_in = d.T
+
+        # Stop gradients on the raw Metal kernel inputs so mx.jvp does not try to
+        # differentiate through CustomKernel before dispatching to our custom jvp.
+        res_trans = _batch_thomas_metal_kernel(
+            inputs=[
+                mx.stop_gradient(a_in),
+                mx.stop_gradient(b_in),
+                mx.stop_gradient(c_in),
+                mx.stop_gradient(d_in),
+            ],
+            template=[("IS_SHARED", is_shared), ("N", n), ("M", m)],
+            grid=(m, 1, 1),
+            threadgroup=(min(m, 256), 1, 1),
+            output_shapes=[(n, m)],
+            output_dtypes=[mx.float32],
+        )[0]
+        return res_trans.T
+
+    @_solve_mlx_metal_core.vjp
+    def _solve_mlx_metal_vjp(primals, cotangent, output):
+        a, b, c, d = primals
+        x = output
+
+        # Solve A^T d_bar = cotangent (swapping subdiagonal a and superdiagonal c)
+        # Calling _solve_mlx_metal_core recursively gives 2nd-order grads for free
+        d_bar = _solve_mlx_metal_core(c, b, a, cotangent)
+
+        b_bar = -d_bar * x
+        a_bar = -d_bar[:, 1:] * x[:, :-1]
+        c_bar = -d_bar[:, :-1] * x[:, 1:]
+
+        # Reduce along batch axis for any 1D shared diagonals
+        if a.ndim == 1:
+            a_bar = mx.sum(a_bar, axis=0)
+        if b.ndim == 1:
+            b_bar = mx.sum(b_bar, axis=0)
+        if c.ndim == 1:
+            c_bar = mx.sum(c_bar, axis=0)
+
+        return a_bar, b_bar, c_bar, d_bar
+
+    @_solve_mlx_metal_core.jvp
+    def _solve_mlx_metal_jvp(primals, tangents):
+        a, b, c, d = primals
+        da, db, dc, dd = tangents
+        x = _solve_mlx_metal_core(a, b, c, d)
+        rhs = dd if dd is not None else mx.zeros_like(x)
+        if db is not None:
+            rhs = rhs - db * x
+        if da is not None:
+            rhs = rhs.at[:, 1:].add(-da * x[:, :-1])
+        if dc is not None:
+            rhs = rhs.at[:, :-1].add(-dc * x[:, 1:])
+        return _solve_mlx_metal_core(a, b, c, rhs)
+
     def solve_mlx_batch_metal(
         a: ArrayLike, b: ArrayLike, c: ArrayLike, d: ArrayLike
     ) -> Any:
@@ -299,29 +373,12 @@ try:
                 "  - To use float64: use the optimized CPU solver (`method='thomas_numba_batch'`)."
             )
 
-        m, n = d.shape
-        is_shared = (a.ndim == 1)
-
         mx_a = mx.array(a, dtype=mx.float32) if not isinstance(a, mx.array) else a
         mx_b = mx.array(b, dtype=mx.float32) if not isinstance(b, mx.array) else b
         mx_c = mx.array(c, dtype=mx.float32) if not isinstance(c, mx.array) else c
         mx_d = mx.array(d, dtype=mx.float32) if not isinstance(d, mx.array) else d
 
-        a_in = mx_a if is_shared else mx_a.T
-        b_in = mx_b if is_shared else mx_b.T
-        c_in = mx_c if is_shared else mx_c.T
-        d_in = mx_d.T
-
-        res_trans = _batch_thomas_metal_kernel(
-            inputs=[a_in, b_in, c_in, d_in],
-            template=[("IS_SHARED", is_shared), ("N", n), ("M", m)],
-            grid=(m, 1, 1),
-            threadgroup=(min(m, 256), 1, 1),
-            output_shapes=[(n, m)],
-            output_dtypes=[mx.float32],
-        )[0]
-
-        return res_trans.T
+        return _solve_mlx_metal_core(mx_a, mx_b, mx_c, mx_d)
 
 except ImportError:
 
