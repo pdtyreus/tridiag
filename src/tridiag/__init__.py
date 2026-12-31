@@ -5,6 +5,25 @@ import numpy as np
 from .solvers import cyclic_reduction, pcr, thomas
 from .utils import HAS_MLX, ArrayLike, is_float32, moveaxis, pad_system
 
+_SOLVERS = {
+    "thomas_vanilla": thomas.solve_vanilla,
+    "thomas_numba": thomas.solve_numba,
+    "cr_vanilla": cyclic_reduction.solve_vanilla,
+    "cr_numpy": cyclic_reduction.solve_numpy,
+    "cr_numba": cyclic_reduction.solve_numba,
+    "cr_numba_parallel": cyclic_reduction.solve_numba_parallel,
+    "cr_mlx": cyclic_reduction.solve_mlx,
+    "pcr_numpy": pcr.solve_numpy,
+    "pcr_numba": pcr.solve_numba,
+    "pcr_mlx": pcr.solve_mlx,
+}
+
+_BATCH_SOLVERS = {
+    "thomas_numba": thomas.solve_numba_batch,
+    "thomas_mlx": thomas.solve_mlx_batch,
+    "thomas_metal": thomas.solve_mlx_batch_metal,
+}
+
 
 def _solve_batch(
     a: ArrayLike,
@@ -41,25 +60,17 @@ def _solve_batch(
     b_2d = b.reshape((m, n)) if getattr(b, "ndim", 1) == ndim else b
     c_2d = c.reshape((m, n - 1)) if getattr(c, "ndim", 1) == ndim else c
     # 3. Method dispatch
-    batch_solvers = {
-        "thomas_numba": thomas.solve_numba_batch,
-        "thomas_numba_batch": thomas.solve_numba_batch,
-        "thomas_mlx": thomas.solve_mlx_batch_metal,
-        "thomas_mlx_batch": thomas.solve_mlx_batch,
-        "thomas_mlx_batch_metal": thomas.solve_mlx_batch_metal,
-        "thomas_metal": thomas.solve_mlx_batch_metal,
-    }
     if method == "auto":
-        if (HAS_MLX and is_float32(d)):
-            solver_func = thomas.solve_mlx_batch
-        else :
+        if HAS_MLX and is_float32(d):
+            solver_func = thomas.solve_mlx_batch_metal if n <= 2048 else thomas.solve_mlx_batch
+        else:
             solver_func = thomas.solve_numba_batch
-    elif method in batch_solvers:
-        solver_func = batch_solvers[method]
+    elif method in _BATCH_SOLVERS:
+        solver_func = _BATCH_SOLVERS[method]
     else:
         raise ValueError(
             f"Method '{method}' is not supported for batched/multidimensional inputs. "
-            f"Available: {list(batch_solvers.keys()) + ['auto']}"
+            f"Available: {list(_BATCH_SOLVERS.keys()) + ['auto']}"
         )
     x_2d = solver_func(a_2d, b_2d, c_2d, d_2d)
     # 4. Reshape back and restore axis
@@ -102,31 +113,20 @@ def _solve(
         else:
             x = cyclic_reduction.solve_numba(a, b, c, d)
     else:
-        # Explicit methods
-
-        solvers = {
-            "thomas_vanilla": thomas.solve_vanilla,
-            "thomas_numba": thomas.solve_numba,
-            "cr_vanilla": cyclic_reduction.solve_vanilla,
-            "cr_numpy": cyclic_reduction.solve_numpy,
-            "cr_numba": cyclic_reduction.solve_numba,
-            "cr_numba_parallel": cyclic_reduction.solve_numba_parallel,
-            "cr_mlx": cyclic_reduction.solve_mlx,
-            "pcr_numpy": pcr.solve_numpy,
-            "pcr_numba": pcr.solve_numba,
-            "pcr_mlx": pcr.solve_mlx,
-        }
-
-        if method not in solvers:
-            raise ValueError(f"Unknown method: {method}. Available: {list(solvers.keys())}")
-
-        x = solvers[method](a, b, c, d)
+        if method not in _SOLVERS:
+            raise ValueError(f"Unknown method: {method}. Available: {list(_SOLVERS.keys())}")
+        x = _SOLVERS[method](a, b, c, d)
 
     return x[:n]
 
 
 def solve(
-    a: ArrayLike, b: ArrayLike, c: ArrayLike, d: ArrayLike, axis:int = -1, method: str = "auto"
+    a: ArrayLike,
+    b: ArrayLike,
+    c: ArrayLike,
+    d: ArrayLike,
+    axis: int = -1,
+    method: str = "auto",
 ) -> ArrayLike:
     """
     Solve a tridiagonal system Ax = d.
@@ -136,13 +136,12 @@ def solve(
     a, b, c : Diagonals of the matrix.
     d       : Right-hand side.
     axis    : Dimension of input arrays to use
-    method  : 'auto', 'thomas_numba', 'thomas_metal', 'thomas_mlx', 'cr_numba', 
-              'cr_numba_parallel', 'cr_mlx', 'pcr_numba', 'pcr_mlx' 
+    method  : 'auto', 'thomas_numba', 'thomas_metal', 'thomas_mlx', 'cr_numba',
+              'cr_numba_parallel', 'cr_mlx', 'pcr_numba', 'pcr_mlx'
     """
     # Route to batch solver if input is multidimensional
     if getattr(d, "ndim", 1) > 1:
         return _solve_batch(a, b, c, d, axis=axis, method=method)
-    else:
-        return _solve(a,b,c,d,method=method)
+    return _solve(a, b, c, d, method=method)
 
 __all__ = ["solve", "thomas", "cyclic_reduction", "pcr", "utils"]

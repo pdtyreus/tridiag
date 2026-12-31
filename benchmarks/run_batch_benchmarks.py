@@ -97,10 +97,10 @@ if __name__ == "__main__":
     parser.add_argument("--massive", action="store_true", help="Run up to N=100M.")
     args = parser.parse_args()
 
-    methods = ["thomas_numba_batch"]
+    methods = ["thomas_numba"]
 
     if args.mlx:
-        methods += ['thomas_mlx_batch', 'thomas_mlx_batch_metal']
+        methods += ['thomas_mlx', 'thomas_metal']
 
     dt = np.dtype(args.dtype)
 
