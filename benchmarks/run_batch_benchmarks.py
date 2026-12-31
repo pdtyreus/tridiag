@@ -1,7 +1,7 @@
 """Benchmark suite for batch tridiagonal solvers."""
 
-import time
 import argparse
+import time
 
 import numpy as np
 
@@ -41,7 +41,8 @@ def solve_sequential(a, b, c, d):
     return x
 
 
-def run_batch_suite(method, n=128, batch_sizes=(10, 100, 1000, 10000, 50000), dtype=np.float64, shared_diagonals=True):
+def run_batch_suite(method, n=128, batch_sizes=(10, 100, 1000, 10000, 50000), dtype=np.float64, 
+                    shared_diagonals=True):
     """Run the batch benchmark suite."""
     dtype_name = np.dtype(dtype).name
     print(f"\nBatch Solver Benchmark (Method={method}, Size N={n}, dtype={dtype_name})")
@@ -52,7 +53,8 @@ def run_batch_suite(method, n=128, batch_sizes=(10, 100, 1000, 10000, 50000), dt
     print("-" * 80)
 
     for m in batch_sizes:
-        sub, main, sup, rhs, _ = generate_tridiagonal_batch_system(m, n, shared_diagonals=shared_diagonals)
+        sub, main, sup, rhs, _ = generate_tridiagonal_batch_system(m, n, 
+                                                                   shared_diagonals=shared_diagonals)
         sub = sub.astype(dtype)
         main = main.astype(dtype)
         sup = sup.astype(dtype)
@@ -61,7 +63,7 @@ def run_batch_suite(method, n=128, batch_sizes=(10, 100, 1000, 10000, 50000), dt
         # 1. Sequential reference
         t_seq = benchmark_fn(solve_sequential, (sub, main, sup, rhs))
 
-        if "mlx" in method:
+        if "mlx" in method or 'metal' in method:
             # don't penalize MLX for converting arrays from numpy to mlx on each step
             # in a normal simulation, the arrays would already be mx.array
             import mlx.core as mx
@@ -98,7 +100,7 @@ if __name__ == "__main__":
     methods = ["thomas_numba_batch"]
 
     if args.mlx:
-        methods += ['thomas_mlx_batch', 'thomas_mlx_metal']
+        methods += ['thomas_mlx_batch', 'thomas_mlx_batch_metal']
 
     dt = np.dtype(args.dtype)
 

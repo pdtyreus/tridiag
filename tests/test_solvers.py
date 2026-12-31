@@ -1,12 +1,14 @@
+"""Tests for sequential and batch solvers."""
+
 import numpy as np
 import pytest
 
 import tridiag
-from tridiag.utils import generate_tridiagonal_system, generate_tridiagonal_batch_system
+from tridiag.utils import generate_tridiagonal_batch_system, generate_tridiagonal_system
 
 
 def to_numpy(x):
-    """Helper to convert potentially MLX array to numpy."""
+    """Convert potentially MLX array to numpy."""
     if hasattr(x, "tolist"):
         return np.array(x.tolist())
     return x
@@ -29,7 +31,7 @@ SEQUENTIAL_METHODS = [
 BATCH_METHODS = [
     'thomas_numba',
     'thomas_mlx',
-    'thomas_mlx_metal',
+    'thomas_metal',
 ]
 
 # Sizes to test: small, medium, and non-power-of-2 for CR padding
@@ -78,7 +80,7 @@ def test_sequential_solvers(method, n, dtype):
     # Use looser tolerance for float32 and for MLX float64
     if dtype == np.float32:
         tol = 1e-4
-    elif 'mlx' in method or method == 'auto' and n > 1_000_000:
+    elif 'mlx' in method or 'metal' in method or method == 'auto' and n > 1_000_000:
         tol = 1e-6 # MLX float64 can be slightly less precise due to accumulation
     else:
         tol = 1e-10
@@ -91,7 +93,7 @@ def test_sequential_solvers(method, n, dtype):
 def test_batch_solvers(method, n, dtype):
     """Consistent test for all batch solvers across different sizes and dtypes."""
     # Skip MLX if not available
-    if 'mlx' in method:
+    if 'mlx' in method or 'metal' in method:
         try:
             import mlx.core as mx  # noqa: F401
         except ImportError:
@@ -110,7 +112,7 @@ def test_batch_solvers(method, n, dtype):
     
     try:
         # Verify that MLX methods reject float64 with a clear TypeError
-        if 'mlx' in method and dtype == np.float64:
+        if ('mlx' in method or 'metal' in method) and dtype == np.float64:
             with pytest.raises(TypeError, match="MLX solvers require 'float32'"):
                 tridiag.solve(sub, main, sup, rhs, method=method)
             return  # Successfully verified the error; no solution to check

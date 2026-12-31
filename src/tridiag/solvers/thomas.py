@@ -267,12 +267,12 @@ try:
         source=_batch_thomas_metal_source,
     )
 
-    def solve_mlx_metal(
+    def solve_mlx_batch_metal(
         a: ArrayLike, b: ArrayLike, c: ArrayLike, d: ArrayLike
     ) -> Any:
         """Solve a batch of tridiagonal systems using a custom Metal kernel.
         
-        Sovles M independent tridiagonal systems Ax = d using a 
+        Solves M independent tridiagonal systems Ax = d using a 
         custom Metal kernel on Apple Silicon.
 
         Parameters
@@ -331,8 +331,8 @@ except ImportError:
         """Handle calls to mlx solver when mlx is not installed."""
         raise ImportError("MLX not found. Please install mlx to use solve_mlx_batch.")
 
-    def solve_mlx_metal(
+    def solve_mlx_batch_metal(
         a: ArrayLike, b: ArrayLike, c: ArrayLike, d: ArrayLike
     ) -> Any:
         """Handle calls to mlx metal solver when mlx is not installed."""
-        raise ImportError("MLX not found. Please install mlx to use solve_mlx_metal.")
+        raise ImportError("MLX not found. Please install mlx to use solve_mlx_batch_metal.")
