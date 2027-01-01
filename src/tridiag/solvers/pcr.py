@@ -202,10 +202,8 @@ try:
             a, b, c, d, cpu_fallback="pcr_numba"
         )
         n = curr_b.shape[0]
-        curr_a = mx.zeros((n,), dtype=mx.float32)
-        curr_a[1:] = mx_a
-        curr_c = mx.zeros((n,), dtype=mx.float32)
-        curr_c[:-1] = mx_c
+        curr_a = mx.pad(mx_a, (1, 0))
+        curr_c = mx.pad(mx_c, (0, 1))
         num_steps = int(np.ceil(np.log2(n)))
         for k in range(num_steps):
             distance = 2**k

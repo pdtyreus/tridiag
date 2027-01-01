@@ -331,14 +331,26 @@ try:
         )
 
         history = []
-        while curr_d.size > 1:
+        while curr_d.size > 3:
             history.append((curr_a, curr_b, curr_c, curr_d))
             # reduction in compiled operation
             curr_a, curr_b, curr_c, curr_d = _reduce_step_mlx(
                 curr_a, curr_b, curr_c, curr_d
             )
 
-        x = curr_d / curr_b
+        if curr_d.size == 3:
+            # Solve the 3x3 base case with scalar indexing directly (faster)
+            alpha = curr_a[0] / curr_b[0]
+            beta = curr_c[1] / curr_b[2]
+            x1 = (curr_d[1] - alpha * curr_d[0] - beta * curr_d[2]) / (
+                curr_b[1] - alpha * curr_c[0] - beta * curr_a[1]
+            )
+            x0 = (curr_d[0] - curr_c[0] * x1) / curr_b[0]
+            x2 = (curr_d[2] - curr_a[1] * x1) / curr_b[2]
+            x = mx.stack([x0, x1, x2])
+        else:
+            x = curr_d / curr_b
+
         for prev_a, prev_b, prev_c, prev_d in reversed(history):
             # substitution in compiled operation
             x = _substitute_step_mlx(prev_a, prev_b, prev_c, prev_d, x)

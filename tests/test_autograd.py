@@ -1,10 +1,10 @@
-"""Autograd (VJP, JVP, and higher-order) tests for MLX/Metal batch solvers."""
+"""Autograd (VJP, JVP, and higher-order) tests for MLX/Metal solvers."""
 
 import numpy as np
 import pytest
 
 import tridiag
-from tridiag.utils import generate_tridiagonal_batch_system
+from tridiag.utils import generate_tridiagonal_batch_system, generate_tridiagonal_system
 
 mx = pytest.importorskip("mlx.core")
 
@@ -255,3 +255,56 @@ def test_thomas_metal_grad_multidim_axis(axis, shared_diagonals):
     for g_metal, g_mlx, primal in zip(grads_metal, grads_mlx, (a, b, c, d), strict=True):
         assert g_metal.shape == primal.shape
         np.testing.assert_allclose(_to_numpy(g_metal), _to_numpy(g_mlx), rtol=1e-4, atol=1e-4)
+
+
+@pytest.mark.parametrize("method", ["cr_mlx", "pcr_mlx"])
+@pytest.mark.parametrize("n", [2, 3, 5, 15, 32])
+def test_1d_mlx_vjp_matches_thomas_mlx(method, n):
+    """Verify reverse-mode gradients of 1D MLX solvers match batch thomas_mlx."""
+    a_np, b_np, c_np, d_np, _ = generate_tridiagonal_system(n, seed=61 + n)
+    rng = np.random.default_rng(71 + n)
+    w_np = rng.standard_normal((n,)).astype(np.float32)
+
+    a, b, c, d, w = (mx.array(x.astype(np.float32)) for x in (a_np, b_np, c_np, d_np, w_np))
+
+    def loss_1d(a_, b_, c_, d_):
+        return mx.sum(w * tridiag.solve(a_, b_, c_, d_, method=method))
+
+    def loss_ref(a_, b_, c_, d_):
+        # thomas_mlx is batch-only (ndim > 1), so promote the 1D RHS to a batch of
+        # size 1 (shape (1, n)) and squeeze back to use it as a reference solver.
+        return mx.sum(w * tridiag.solve(a_, b_, c_, d_[None, :], method="thomas_mlx")[0])
+
+    grads_1d = mx.grad(loss_1d, argnums=(0, 1, 2, 3))(a, b, c, d)
+    grads_ref = mx.grad(loss_ref, argnums=(0, 1, 2, 3))(a, b, c, d)
+    mx.eval(*grads_1d, *grads_ref)
+
+    for g_1d, g_ref, primal in zip(grads_1d, grads_ref, (a, b, c, d), strict=True):
+        assert g_1d.shape == primal.shape
+        np.testing.assert_allclose(_to_numpy(g_1d), _to_numpy(g_ref), rtol=1e-4, atol=1e-4)
+
+
+@pytest.mark.parametrize("method", ["cr_mlx", "pcr_mlx"])
+@pytest.mark.parametrize("n", [3, 10, 15])
+def test_1d_mlx_jvp_matches_thomas_mlx(method, n):
+    """Verify forward-mode JVP of 1D MLX solvers matches batch thomas_mlx."""
+    a_np, b_np, c_np, d_np, _ = generate_tridiagonal_system(n, seed=83 + n)
+    a, b, c, d = (mx.array(x.astype(np.float32)) for x in (a_np, b_np, c_np, d_np))
+    da, db, dc, dd = _make_tangents(a, b, c, d, seed=97 + n)
+
+    _, jvp_1d = mx.jvp(
+        lambda a_, b_, c_, d_: tridiag.solve(a_, b_, c_, d_, method=method),
+        [a, b, c, d],
+        [da, db, dc, dd],
+    )
+    # Promote 1D RHS to a batch of size 1 so batch-only thomas_mlx can act as reference.
+    _, jvp_ref = mx.jvp(
+        lambda a_, b_, c_, d_: tridiag.solve(a_, b_, c_, d_[None, :], method="thomas_mlx")[0],
+        [a, b, c, d],
+        [da, db, dc, dd],
+    )
+    mx.eval(jvp_1d[0], jvp_ref[0])
+
+    np.testing.assert_allclose(
+        _to_numpy(jvp_1d[0]), _to_numpy(jvp_ref[0]), rtol=1e-4, atol=1e-4
+    )
