@@ -1,6 +1,6 @@
 [project]
 name = "tridiag"
-version = "0.3.2"
+version = "0.3.3"
 description = "High performance, differentiable solvers for tridiagonal systems"
 authors = [
     {name = "P. Daniel Tyreus"}

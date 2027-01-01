@@ -1,4 +1,4 @@
-"""Autograd (VJP, JVP, and higher-order) tests for MLX/Metal solvers."""
+"""Autodiff (VJP, JVP, and higher-order) tests for MLX/Metal solvers."""
 
 import numpy as np
 import pytest

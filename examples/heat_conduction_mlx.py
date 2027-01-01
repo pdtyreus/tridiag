@@ -91,7 +91,7 @@ def loss_fn(params):
     T_pred = simulate(alpha_profile)
     return mx.mean(mx.square(T_pred - T_observed))
 
-# Obtain gradient function directly through the solver using MLX autograd
+# Obtain gradient function directly through the solver using MLX automatic differentiation
 loss_and_grad_fn = mx.value_and_grad(loss_fn)
 optimizer = optim.Adam(learning_rate=1e-5)
 
